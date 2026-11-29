@@ -1,5 +1,5 @@
 import { Board, Token } from './types';
-import { getAvailableMoves, drawCheck, winCheck } from './utils';
+import { BOARD_WIDTH, getAvailableMoves, drawCheck, winCheck } from './utils';
 
 interface MoveObject {
     index: number;
@@ -7,7 +7,16 @@ interface MoveObject {
 }
 
 /** Maximum recursion depth, if performance is improved this could go higher */
-const MAX_DEPTH = 10;
+const MAX_DEPTH = 8;
+
+const CENTRE_COLUMN = Math.floor(BOARD_WIDTH / 2);
+
+/**
+ * Orders moves centre-first (3, 2, 4, 1, 5, 0, 6). Centre columns take part in the most
+ * winning lines, so they are usually the strongest moves. Searching them first lets
+ * alpha-beta pruning cut off the weaker branches sooner.
+ */
+const byCentreDistance = (a: number, b: number) => Math.abs((a % BOARD_WIDTH) - CENTRE_COLUMN) - Math.abs((b % BOARD_WIDTH) - CENTRE_COLUMN);
 
 export class AI {
     private board;
@@ -47,7 +56,7 @@ export class AI {
      */
     private minimax(tempBoard: Board, turn: Token, depth: number, alpha: number, beta: number): MoveObject {
         const availableMoves = getAvailableMoves(tempBoard);
-        const availableMoveIndexes = availableMoves.map((item) => item.index);
+        const availableMoveIndexes = availableMoves.map((item) => item.index).sort(byCentreDistance);
         const nullIndex = -1;
 
         /* Check for terminal states, return score based on recursion depth and player end state.
