@@ -1,20 +1,27 @@
 import { Board, Token } from './types';
-import { getAvailableMoves, drawCheck, winCheck } from './utils';
+import { BOARD_WIDTH, getAvailableMoves, drawCheck, winCheck } from './utils';
 
 interface MoveObject {
     index: number;
-    score: any;
+    score: number;
 }
 
 /** Maximum recursion depth, if performance is improved this could go higher */
-const MAX_DEPTH = 5;
+const MAX_DEPTH = 8;
+
+const CENTRE_COLUMN = Math.floor(BOARD_WIDTH / 2);
+
+/**
+ * Orders moves centre-first (3, 2, 4, 1, 5, 0, 6). Centre columns take part in the most
+ * winning lines, so they are usually the strongest moves. Searching them first lets
+ * alpha-beta pruning cut off the weaker branches sooner.
+ */
+const byCentreDistance = (a: number, b: number) => Math.abs((a % BOARD_WIDTH) - CENTRE_COLUMN) - Math.abs((b % BOARD_WIDTH) - CENTRE_COLUMN);
 
 export class AI {
     private board;
     private aiToken;
     private humanToken;
-    private alpha = -Infinity;
-    private beta = Infinity;
 
     /**
      * AI class which uses the minimax algorithm to determine the best move for the AI player
@@ -30,7 +37,7 @@ export class AI {
     /** Gets the index of the best available move for the AI player */
     getMoveIndex() {
         const { board, aiToken } = this;
-        const { index } = this.minimax(board, aiToken, 0);
+        const { index } = this.minimax(board, aiToken, 0, -Infinity, Infinity);
         return index;
     }
 
@@ -43,9 +50,13 @@ export class AI {
     }
 
     /* Minimax algorithm function for unbeatable ai */
-    private minimax(tempBoard: Board, turn: Token, depth: number): MoveObject {
+    /**
+     * @param alpha best score the maximizing (AI) player is already guaranteed on this path
+     * @param beta best score the minimizing (human) player is already guaranteed on this path
+     */
+    private minimax(tempBoard: Board, turn: Token, depth: number, alpha: number, beta: number): MoveObject {
         const availableMoves = getAvailableMoves(tempBoard);
-        const availableMoveIndexes = availableMoves.map((item) => item.index);
+        const availableMoveIndexes = availableMoves.map((item) => item.index).sort(byCentreDistance);
         const nullIndex = -1;
 
         /* Check for terminal states, return score based on recursion depth and player end state.
@@ -66,30 +77,30 @@ export class AI {
         if (turn === this.aiToken) {
             let bestMove = { index: nullIndex, score: -Infinity };
             // recursivly find the best move for the ai player
-            availableMoveIndexes.forEach((index) => {
+            for (const index of availableMoveIndexes) {
                 this.setToken(this.aiToken, index);
-                const { score } = this.minimax(tempBoard, this.humanToken, depth + 1);
-                if (score > bestMove.score) bestMove = { index, score };
+                const { score } = this.minimax(tempBoard, this.humanToken, depth + 1, alpha, beta);
                 this.resetToken(index);
+                if (score > bestMove.score) bestMove = { index, score };
 
-                // alpha-beta pruning
-                this.alpha = Math.max(this.alpha, bestMove.score);
-                if (this.beta <= this.alpha) return;
-            });
+                // alpha-beta pruning: the minimizing parent will never allow this branch
+                alpha = Math.max(alpha, bestMove.score);
+                if (alpha >= beta) break;
+            }
             return bestMove;
         } else {
             let bestMove = { index: nullIndex, score: Infinity };
             // recursivly find the best move for the human player
-            availableMoveIndexes.forEach((index) => {
+            for (const index of availableMoveIndexes) {
                 this.setToken(this.humanToken, index);
-                const { score } = this.minimax(tempBoard, this.aiToken, depth + 1);
-                if (score < bestMove.score) bestMove = { index: index, score };
+                const { score } = this.minimax(tempBoard, this.aiToken, depth + 1, alpha, beta);
                 this.resetToken(index);
+                if (score < bestMove.score) bestMove = { index, score };
 
-                // alpha-beta pruning
-                this.beta = Math.min(this.beta, bestMove.score);
-                if (this.beta <= this.alpha) return;
-            });
+                // alpha-beta pruning: the maximizing parent will never allow this branch
+                beta = Math.min(beta, bestMove.score);
+                if (alpha >= beta) break;
+            }
             return bestMove;
         }
     }
